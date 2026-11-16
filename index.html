@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#282828">
+    <title>Bookmarks — local library</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="stylesheet" href="styles.css">
+    <script src="storage.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Bookmark library home">
+        <img class="brand-mark" src="favicon.svg" alt="" aria-hidden="true">
+        <span>bookmarks</span>
+      </a>
+      <div class="top-actions">
+        <button class="search-trigger" id="open-search" type="button" aria-keyshortcuts="Meta+F Control+F">
+          <span aria-hidden="true">⌕</span> Search <kbd>⌘ F</kbd>
+        </button>
+        <a class="github-note" href="#add-bookmark">Your library stays on this device</a>
+      </div>
+    </header>
+
+    <main class="page-shell">
+      <section class="intro" aria-labelledby="page-title">
+        <p class="eyebrow">A little corner of the internet</p>
+        <h1 id="page-title">Your bookmarks<span class="title-period">.</span></h1>
+      </section>
+
+      <section class="add-panel" id="add-bookmark" aria-labelledby="add-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Add to your library</p>
+            <h2 id="add-title">Save a link</h2>
+          </div>
+          <span class="panel-spark" aria-hidden="true">✳</span>
+        </div>
+        <form id="bookmark-form" autocomplete="off">
+          <div class="form-grid">
+            <label class="field field-url">
+              <span>URL</span>
+              <input id="url-input" name="url" type="url" placeholder="https://example.com" required inputmode="url">
+            </label>
+            <label class="field">
+              <span>Title</span>
+              <input id="title-input" name="title" type="text" placeholder="Example.com" maxlength="160">
+            </label>
+            <label class="field">
+              <span>Tags <em>(optional)</em></span>
+              <input id="tags-input" name="tags" type="text" placeholder="design, inspiration">
+            </label>
+            <button class="add-button" type="submit"><span aria-hidden="true">＋</span> Add bookmark</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="library" aria-labelledby="library-title">
+        <div class="library-heading">
+          <div>
+            <p class="eyebrow">Top 9 · most opened</p>
+            <h2 id="library-title">Your library <span class="count" id="bookmark-count">0</span></h2>
+          </div>
+          <div class="library-actions">
+            <button class="data-button" id="import-button" type="button">↑ <span>Import CSV</span></button>
+            <button class="data-button" id="export-button" type="button">↓ <span>Export CSV</span></button>
+            <input id="import-input" type="file" accept=".csv,text/csv" hidden>
+            <button class="mobile-search" id="open-search-mobile" type="button" aria-label="Search bookmarks">⌕</button>
+          </div>
+        </div>
+        <div id="bookmark-grid" class="bookmark-grid" aria-live="polite"></div>
+        <div id="empty-state" class="empty-state">
+          <div class="empty-icon" aria-hidden="true">↗</div>
+          <h3>No bookmarks yet</h3>
+          <p>Found something worth keeping? Add its URL above and it’ll be waiting here.</p>
+        </div>
+      </section>
+    </main>
+
+    <div class="search-backdrop" id="search-backdrop" hidden>
+      <section class="search-panel" role="dialog" aria-modal="true" aria-label="Search bookmarks">
+        <div class="search-box">
+          <span class="search-symbol" aria-hidden="true">⌕</span>
+          <input id="search-input" type="search" placeholder="Search your bookmarks…" autocomplete="off" aria-label="Search your bookmarks">
+        </div>
+        <div class="search-results" id="search-results"></div>
+      </section>
+    </div>
+
+    <div class="edit-backdrop" id="edit-backdrop" hidden>
+      <section class="edit-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Update your library</p>
+            <h2 id="edit-title">Edit bookmark</h2>
+          </div>
+          <button class="dialog-close" id="close-edit" type="button" aria-label="Close edit dialog">×</button>
+        </div>
+        <form id="edit-form" autocomplete="off">
+          <label class="field">
+            <span>URL</span>
+            <input id="edit-url" name="url" type="url" required inputmode="url">
+          </label>
+          <label class="field">
+            <span>Title</span>
+            <input id="edit-name" name="title" type="text" maxlength="160">
+          </label>
+          <label class="field">
+            <span>Tags <em>(optional, comma separated)</em></span>
+            <input id="edit-tags" name="tags" type="text">
+          </label>
+          <div class="dialog-actions">
+            <button class="cancel-button" id="cancel-edit" type="button">Cancel</button>
+            <button class="add-button" type="submit">Save changes</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div class="card-menu" id="card-menu" role="menu" aria-label="Bookmark actions" hidden>
+      <button type="button" role="menuitem" data-action="edit"><span aria-hidden="true">✎</span> Edit</button>
+      <button type="button" role="menuitem" data-action="delete"><span aria-hidden="true">×</span> Delete</button>
+    </div>
+
+    <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>
