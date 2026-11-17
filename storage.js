@@ -1,6 +1,7 @@
 (() => {
   const DB_NAME = 'bookmark-library';
   const STORE_NAME = 'bookmarks';
+  const GROUP_STORE_NAME = 'groups';
 
   function openDatabase() {
     return new Promise((resolve, reject) => {
@@ -8,8 +9,12 @@
         reject(new Error('Local browser storage is unavailable.'));
         return;
       }
-      const request = indexedDB.open(DB_NAME, 1);
-      request.onupgradeneeded = () => request.result.createObjectStore(STORE_NAME, { keyPath: 'id' });
+      const request = indexedDB.open(DB_NAME, 2);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        if (!db.objectStoreNames.contains(GROUP_STORE_NAME)) db.createObjectStore(GROUP_STORE_NAME, { keyPath: 'id' });
+      };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error || new Error('Could not open local storage.'));
     });
@@ -40,6 +45,17 @@
     return items;
   }
 
+  async function allGroups() {
+    const db = await openDatabase();
+    const groups = await new Promise((resolve, reject) => {
+      const request = db.transaction(GROUP_STORE_NAME, 'readonly').objectStore(GROUP_STORE_NAME).getAll();
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => reject(request.error || new Error('Could not read bookmark groups.'));
+    });
+    db.close();
+    return groups;
+  }
+
   async function putMany(items) {
     const db = await openDatabase();
     return new Promise((resolve, reject) => {
@@ -52,9 +68,24 @@
     });
   }
 
+  function withGroupStore(mode, operation) {
+    return openDatabase().then((db) => new Promise((resolve, reject) => {
+      const transaction = db.transaction(GROUP_STORE_NAME, mode);
+      let result;
+      try { result = operation(transaction.objectStore(GROUP_STORE_NAME)); }
+      catch (error) { db.close(); reject(error); return; }
+      transaction.oncomplete = () => { db.close(); resolve(result); };
+      transaction.onerror = () => { db.close(); reject(transaction.error || new Error('Could not save bookmark group.')); };
+      transaction.onabort = () => { db.close(); reject(transaction.error || new Error('Bookmark group operation was cancelled.')); };
+    }));
+  }
+
   window.BookmarkStore = {
     all,
+    allGroups,
     put: (item) => withStore('readwrite', (store) => store.put(item)),
+    putGroup: (group) => withGroupStore('readwrite', (store) => store.put(group)),
+    removeGroup: (id) => withGroupStore('readwrite', (store) => store.delete(id)),
     putMany,
     remove: (id) => withStore('readwrite', (store) => store.delete(id))
   };

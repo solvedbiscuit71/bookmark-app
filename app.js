@@ -19,9 +19,23 @@
   const editNameInput = document.querySelector('#edit-name');
   const editTagsInput = document.querySelector('#edit-tags');
   const cardMenu = document.querySelector('#card-menu');
+  const groupMenu = document.querySelector('#group-menu');
+  const groupPickerSearch = document.querySelector('#group-picker-search');
+  const groupGrid = document.querySelector('#group-grid');
+  const groupCount = document.querySelector('#group-count');
+  const groupsEmpty = document.querySelector('#groups-empty');
+  const groupBackdrop = document.querySelector('#group-backdrop');
+  const groupForm = document.querySelector('#group-form');
+  const groupNameInput = document.querySelector('#group-name');
+  const groupPicker = document.querySelector('#group-bookmark-picker');
   let bookmarks = [];
+  let groups = [];
+  let editingGroupId = null;
+  let groupSelection = new Set();
+  let currentSearchItems = [];
   let selectedResult = 0;
   let menuBookmark = null;
+  let menuGroup = null;
   let editingBookmarkId = null;
   let currentResults = [];
   let currentSearchAction = null;
@@ -85,9 +99,21 @@
     renderBookmarks();
   }
 
+  function positionMenu(menu, event) {
+    menu.hidden = false;
+    const rect = menu.getBoundingClientRect();
+    menu.style.left = `${Math.min(event.clientX, window.innerWidth - rect.width - 8)}px`;
+    menu.style.top = `${Math.min(event.clientY, window.innerHeight - rect.height - 8)}px`;
+  }
+
   function closeCardMenu() {
     cardMenu.hidden = true;
     menuBookmark = null;
+  }
+
+  function closeGroupMenu() {
+    groupMenu.hidden = true;
+    menuGroup = null;
   }
 
   function openEditDialog(bookmark) {
@@ -138,11 +164,9 @@
       });
       card.addEventListener('contextmenu', (event) => {
         event.preventDefault();
+        closeGroupMenu();
         menuBookmark = bookmark;
-        cardMenu.hidden = false;
-        const menuRect = cardMenu.getBoundingClientRect();
-        cardMenu.style.left = `${Math.min(event.clientX, window.innerWidth - menuRect.width - 8)}px`;
-        cardMenu.style.top = `${Math.min(event.clientY, window.innerHeight - menuRect.height - 8)}px`;
+        positionMenu(cardMenu, event);
         cardMenu.querySelector('[data-action="edit"]').focus();
       });
       const icon = fallbackIcon(bookmark.title);
@@ -171,6 +195,121 @@
     });
     count.textContent = String(bookmarks.length);
     emptyState.hidden = bookmarks.length > 0;
+    renderGroupPicker();
+    renderGroups();
+  }
+
+  function renderGroupPicker(selectedIds = [...groupSelection]) {
+    groupSelection = new Set(selectedIds);
+    groupPicker.replaceChildren();
+    const filter = groupPickerSearch.value.trim().toLowerCase();
+    if (!bookmarks.length) {
+      const empty = document.createElement('p');
+      empty.className = 'picker-empty';
+      empty.textContent = 'Add bookmarks to your library before creating a group.';
+      groupPicker.append(empty);
+      return;
+    }
+    const filteredBookmarks = bookmarks.filter((bookmark) => `${bookmark.title} ${getDomain(bookmark.url)} ${bookmark.tags.join(' ')}`.toLowerCase().includes(filter));
+    filteredBookmarks.forEach((bookmark) => {
+      const label = document.createElement('label');
+      label.className = 'group-bookmark-option';
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.name = 'bookmarkIds';
+      checkbox.value = bookmark.id;
+      checkbox.checked = groupSelection.has(bookmark.id);
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) groupSelection.add(bookmark.id);
+        else groupSelection.delete(bookmark.id);
+      });
+      const copy = document.createElement('span');
+      copy.className = 'group-bookmark-copy';
+      const title = document.createElement('span');
+      title.className = 'group-bookmark-title';
+      title.textContent = bookmark.title;
+      const domain = document.createElement('span');
+      domain.className = 'group-bookmark-domain';
+      domain.textContent = getDomain(bookmark.url);
+      copy.append(title, domain);
+      label.append(checkbox, copy);
+      groupPicker.append(label);
+    });
+    if (!filteredBookmarks.length) {
+      const empty = document.createElement('p');
+      empty.className = 'picker-empty';
+      empty.textContent = 'No bookmarks match this filter.';
+      groupPicker.append(empty);
+    }
+  }
+
+  function renderGroups() {
+    groupGrid.replaceChildren();
+    groups.forEach((group) => {
+      const items = (group.bookmarkIds || []).map((id) => bookmarks.find((bookmark) => bookmark.id === id)).filter(Boolean);
+      const card = document.createElement('article');
+      card.className = 'group-card';
+      card.tabIndex = 0;
+      card.setAttribute('role', 'button');
+      card.setAttribute('aria-label', `Open all links in ${group.name} in new tabs`);
+      card.addEventListener('click', (event) => {
+        if (!event.target.closest('button')) openGroupLinks(group);
+      });
+      card.addEventListener('keydown', (event) => {
+        if (event.target === card && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault();
+          openGroupLinks(group);
+        }
+      });
+      const header = document.createElement('div');
+      header.className = 'group-card-heading';
+      const copy = document.createElement('div');
+      copy.className = 'group-card-copy';
+      const title = document.createElement('h3');
+      title.textContent = group.name;
+      const detail = document.createElement('p');
+      detail.textContent = `${items.length} link${items.length === 1 ? '' : 's'}`;
+      copy.append(title, detail);
+      const icon = document.createElement('span');
+      icon.className = 'group-card-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = (group.name.trim()[0] || '↗').toUpperCase();
+      header.prepend(icon);
+      header.append(copy);
+      const links = document.createElement('p');
+      links.className = 'group-card-links';
+      links.textContent = items.map((bookmark) => bookmark.title).join(' · ') || 'No saved links';
+      card.append(header, links);
+      card.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        closeCardMenu();
+        menuGroup = group;
+        positionMenu(groupMenu, event);
+        groupMenu.querySelector('[data-action="edit"]').focus();
+      });
+      groupGrid.append(card);
+    });
+    groupCount.textContent = String(groups.length);
+    groupsEmpty.hidden = groups.length > 0;
+  }
+
+  function openGroupDialog(group = null) {
+    editingGroupId = group?.id || null;
+    document.querySelector('#group-dialog-title').textContent = group ? 'Edit link group' : 'New link group';
+    groupForm.querySelector('[type="submit"]').textContent = group ? 'Save changes' : 'Save group';
+    groupNameInput.value = group?.name || '';
+    groupPickerSearch.value = '';
+    renderGroupPicker(group?.bookmarkIds || []);
+    groupBackdrop.hidden = false;
+    groupNameInput.focus();
+  }
+
+  function closeGroupDialog() {
+    groupBackdrop.hidden = true;
+    editingGroupId = null;
+    groupSelection.clear();
+    groupPickerSearch.value = '';
+    groupForm.reset();
   }
 
   function getDomain(value) {
@@ -179,6 +318,23 @@
       return parsed.protocol === 'file:' ? `Local file · ${parsed.pathname.split('/').filter(Boolean).pop() || 'file'}` : parsed.hostname.replace(/^www\./, '');
     } catch { return value; }
   }
+
+  groupMenu.addEventListener('click', async (event) => {
+    const action = event.target.closest('[data-action]')?.dataset.action;
+    const group = menuGroup;
+    if (!action || !group) return;
+    closeGroupMenu();
+    if (action === 'edit') openGroupDialog(group);
+    else if (action === 'delete') {
+      if (!window.confirm(`Delete the group “${group.name}”? The bookmarks themselves will stay in your library.`)) return;
+      try {
+        await BookmarkStore.removeGroup(group.id);
+        groups = groups.filter((item) => item.id !== group.id);
+        renderGroups();
+        toast('Group deleted.');
+      } catch (error) { toast(`Couldn’t delete group: ${error.message}`, 'error'); }
+    }
+  });
 
   cardMenu.addEventListener('click', async (event) => {
     const action = event.target.closest('[data-action]')?.dataset.action;
@@ -194,9 +350,40 @@
 
   document.addEventListener('click', (event) => {
     if (!cardMenu.hidden && !cardMenu.contains(event.target)) closeCardMenu();
+    if (!groupMenu.hidden && !groupMenu.contains(event.target)) closeGroupMenu();
   });
-  window.addEventListener('resize', closeCardMenu);
-  window.addEventListener('scroll', closeCardMenu, true);
+  window.addEventListener('resize', () => { closeCardMenu(); closeGroupMenu(); });
+  window.addEventListener('scroll', () => { closeCardMenu(); closeGroupMenu(); }, true);
+
+  groupPickerSearch.addEventListener('input', () => renderGroupPicker());
+  document.querySelector('#create-group').addEventListener('click', () => openGroupDialog());
+  document.querySelector('#close-group').addEventListener('click', closeGroupDialog);
+  document.querySelector('#cancel-group').addEventListener('click', closeGroupDialog);
+  groupBackdrop.addEventListener('click', (event) => {
+    if (event.target === groupBackdrop) closeGroupDialog();
+  });
+  groupForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const bookmarkIds = [...groupSelection];
+    if (!bookmarkIds.length) { toast('Choose at least one bookmark for the group.', 'error'); return; }
+    const existing = groups.find((group) => group.id === editingGroupId);
+    const group = {
+      id: editingGroupId || crypto.randomUUID(),
+      name: groupNameInput.value.trim().slice(0, 80),
+      bookmarkIds,
+      createdAt: existing?.createdAt || Date.now()
+    };
+    const saveButton = groupForm.querySelector('[type="submit"]');
+    saveButton.disabled = true;
+    try {
+      await BookmarkStore.putGroup(group);
+      groups = existing ? groups.map((item) => item.id === group.id ? group : item) : [...groups, group];
+      renderGroups();
+      closeGroupDialog();
+      toast(existing ? 'Group updated.' : 'Group created.');
+    } catch (error) { toast(`Couldn’t save group: ${error.message}`, 'error'); }
+    finally { saveButton.disabled = false; }
+  });
 
   document.querySelector('#close-edit').addEventListener('click', closeEditDialog);
   document.querySelector('#cancel-edit').addEventListener('click', closeEditDialog);
@@ -377,6 +564,7 @@
     currentSearchAction = null;
 
     if (rawQuery.startsWith('?') && googleQuery) {
+      currentSearchItems = [];
       const action = document.createElement('button');
       action.type = 'button';
       action.className = 'search-action selected';
@@ -388,7 +576,23 @@
       return;
     }
 
+    const queryText = rawQuery.toLowerCase();
+    const matchingGroups = groups.filter((group) => {
+      const memberText = (group.bookmarkIds || [])
+        .map((id) => bookmarks.find((bookmark) => bookmark.id === id))
+        .filter(Boolean)
+        .map((bookmark) => `${bookmark.title} ${getDomain(bookmark.url)} ${bookmark.tags.join(' ')}`)
+        .join(' ');
+      return `${group.name} ${memberText}`.toLowerCase().includes(queryText);
+    });
+    currentSearchItems = [
+      ...currentResults.map((bookmark) => ({ type: 'bookmark', item: bookmark })),
+      ...matchingGroups.map((group) => ({ type: 'group', item: group }))
+    ];
+    selectedResult = Math.min(selectedResult, Math.max(currentSearchItems.length - 1, 0));
+
     if (rawQuery.startsWith('/') && websiteQuery) {
+      currentSearchItems = [];
       const directUrl = domainUrl(websiteQuery);
       if (directUrl) {
         const action = document.createElement('button');
@@ -409,38 +613,89 @@
       return;
     }
 
-    if (!currentResults.length) {
+    if (!currentSearchItems.length) {
       const empty = document.createElement('div');
       empty.className = 'no-results';
-      empty.textContent = rawQuery ? 'No bookmarks match that search.' : 'Add a bookmark to see it here.';
+      empty.textContent = rawQuery ? 'No bookmarks or groups match that search.' : 'Add a bookmark or group to see it here.';
       searchResults.append(empty);
       return;
     }
-    currentResults.forEach((bookmark, index) => {
+    currentSearchItems.forEach(({ type, item }, index) => {
       const result = document.createElement('button');
       result.type = 'button';
-      result.className = `search-result${index === selectedResult ? ' selected' : ''}`;
+      result.className = `search-result${type === 'group' ? ' search-group-result' : ''}${index === selectedResult ? ' selected' : ''}`;
+      const icon = document.createElement('span');
+      icon.className = type === 'group' ? 'search-group-icon' : 'search-result-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = (type === 'group' ? item.name : item.title).trim()[0]?.toUpperCase() || '↗';
       const copy = document.createElement('span');
       copy.className = 'search-result-copy';
       const title = document.createElement('span');
       title.className = 'search-result-title';
-      title.textContent = bookmark.title;
+      title.textContent = item.title || item.name;
       const domain = document.createElement('span');
       domain.className = 'search-result-domain';
-      domain.textContent = `${getDomain(bookmark.url)}${bookmark.tags.length ? ` · ${bookmark.tags.join(', ')}` : ''}`;
+      if (type === 'group') {
+        const linkCount = (item.bookmarkIds || []).filter((id) => bookmarks.some((bookmark) => bookmark.id === id)).length;
+        domain.textContent = `Link group · ${linkCount} link${linkCount === 1 ? '' : 's'} · opens all in new tabs`;
+      } else {
+        domain.textContent = `${getDomain(item.url)}${item.tags.length ? ` · ${item.tags.join(', ')}` : ''}`;
+      }
       copy.append(title, domain);
-      result.append(copy);
+      result.append(icon, copy);
       const enter = document.createElement('span');
       enter.className = 'search-result-enter';
-      enter.textContent = '↵';
+      enter.textContent = type === 'group' ? '↗' : '↵';
       result.append(enter);
       result.addEventListener('mouseenter', () => {
         selectedResult = index;
         updateSelectedResult();
       });
-      result.addEventListener('click', (event) => openResult(bookmark, event.metaKey || event.ctrlKey));
+      result.addEventListener('click', (event) => {
+        if (type === 'group') openGroupLinks(item);
+        else openResult(item, event.metaKey || event.ctrlKey);
+      });
+      result.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        closeCardMenu();
+        closeGroupMenu();
+        if (type === 'group') {
+          menuGroup = item;
+          positionMenu(groupMenu, event);
+          groupMenu.querySelector('[data-action="edit"]').focus();
+        } else {
+          menuBookmark = item;
+          positionMenu(cardMenu, event);
+          cardMenu.querySelector('[data-action="edit"]').focus();
+        }
+      });
       searchResults.append(result);
     });
+  }
+
+  function openGroupLinks(group, closeCurrentTab = false) {
+    const items = (group.bookmarkIds || []).map((id) => bookmarks.find((bookmark) => bookmark.id === id)).filter(Boolean);
+    if (!items.length) {
+      toast('This group has no saved bookmarks.', 'error');
+      return;
+    }
+
+    const openedTabs = items.map((bookmark) => {
+      const tab = window.open('about:blank', '_blank');
+      if (tab) {
+        tab.location.href = bookmark.url;
+        tab.opener = null;
+        recordClick(bookmark).catch((error) => toast(`Couldn’t update click count: ${error.message}`, 'error'));
+      }
+      return tab;
+    });
+    const opened = openedTabs.filter(Boolean).length;
+
+    if (opened === items.length) {
+      if (closeCurrentTab) window.close();
+    } else {
+      toast(`Opened ${opened} of ${items.length} links. Your browser blocked some tabs; allow multiple pop-ups for this page.`, 'error');
+    }
   }
 
   function openSearchUrl(url, newTab = false) {
@@ -460,7 +715,7 @@
   }
 
   function updateSelectedResult() {
-    searchResults.querySelectorAll('.search-result').forEach((element, index) => element.classList.toggle('selected', index === selectedResult));
+    searchResults.querySelectorAll('.search-result, .search-action').forEach((element, index) => element.classList.toggle('selected', index === selectedResult));
   }
 
   async function openResult(bookmark, newTab) {
@@ -494,7 +749,7 @@
   searchInput.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      selectedResult = Math.min(selectedResult + 1, Math.max(currentResults.length - 1, 0));
+      selectedResult = Math.min(selectedResult + 1, Math.max(currentSearchItems.length - 1, 0));
       updateSelectedResult();
       searchResults.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
     } else if (event.key === 'ArrowUp') {
@@ -505,16 +760,20 @@
     } else if (event.key === 'Enter' && currentSearchAction) {
       event.preventDefault();
       currentSearchAction(event.metaKey || event.ctrlKey);
-    } else if (event.key === 'Enter' && currentResults[selectedResult]) {
+    } else if (event.key === 'Enter' && currentSearchItems[selectedResult]) {
       event.preventDefault();
-      openResult(currentResults[selectedResult], event.metaKey || event.ctrlKey);
+      const selected = currentSearchItems[selectedResult];
+      if (selected.type === 'group') openGroupLinks(selected.item);
+      else openResult(selected.item, event.metaKey || event.ctrlKey);
     } else if (event.key === 'Escape') closeSearch();
   });
   searchBackdrop.addEventListener('click', (event) => { if (event.target === searchBackdrop) closeSearch(); });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       if (!editBackdrop.hidden) closeEditDialog();
+      if (!groupBackdrop.hidden) closeGroupDialog();
       if (!cardMenu.hidden) closeCardMenu();
+      if (!groupMenu.hidden) closeGroupMenu();
     }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
       event.preventDefault();
@@ -527,10 +786,11 @@
   window.addEventListener('DOMContentLoaded', async () => {
     openSearch();
     try {
-      bookmarks = await BookmarkStore.all();
+      [bookmarks, groups] = await Promise.all([BookmarkStore.all(), BookmarkStore.allGroups()]);
       renderBookmarks();
     } catch (error) {
       renderBookmarks();
+      renderGroups();
       toast(`Couldn’t load local bookmarks: ${error.message}`, 'error');
     }
     renderSearchResults();

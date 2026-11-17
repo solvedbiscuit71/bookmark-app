@@ -57,6 +57,18 @@
         </form>
       </section>
 
+      <section class="groups-section" aria-labelledby="groups-title">
+        <div class="library-heading">
+          <div>
+            <p class="eyebrow">Open a set at once</p>
+            <h2 id="groups-title">Link groups <span class="count" id="group-count">0</span></h2>
+          </div>
+          <button class="data-button" id="create-group" type="button">＋ <span>New group</span></button>
+        </div>
+        <div class="group-grid" id="group-grid"></div>
+        <div class="groups-empty" id="groups-empty">Group related links and open them together in new tabs.</div>
+      </section>
+
       <section class="library" aria-labelledby="library-title">
         <div class="library-heading">
           <div>
@@ -120,9 +132,40 @@
       </section>
     </div>
 
+    <div class="group-backdrop" id="group-backdrop" hidden>
+      <section class="group-dialog" role="dialog" aria-modal="true" aria-labelledby="group-dialog-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Organize your links</p>
+            <h2 id="group-dialog-title">New link group</h2>
+          </div>
+          <button class="dialog-close" id="close-group" type="button" aria-label="Close group dialog">×</button>
+        </div>
+        <form id="group-form" autocomplete="off">
+          <label class="field">
+            <span>Group name</span>
+            <input id="group-name" type="text" maxlength="80" placeholder="Weekend reading" required>
+          </label>
+          <fieldset class="group-bookmarks-fieldset">
+            <legend>Choose bookmarks</legend>
+            <input class="group-picker-search" id="group-picker-search" type="search" placeholder="Filter bookmarks…" autocomplete="off" aria-label="Filter bookmarks">
+            <div class="group-bookmark-picker" id="group-bookmark-picker"></div>
+          </fieldset>
+          <div class="dialog-actions">
+            <button class="cancel-button" id="cancel-group" type="button">Cancel</button>
+            <button class="add-button" type="submit">Save group</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
     <div class="card-menu" id="card-menu" role="menu" aria-label="Bookmark actions" hidden>
-      <button type="button" role="menuitem" data-action="edit"><span aria-hidden="true">✎</span> Edit</button>
-      <button type="button" role="menuitem" data-action="delete"><span aria-hidden="true">×</span> Delete</button>
+      <button type="button" role="menuitem" data-action="edit">Edit</button>
+      <button type="button" role="menuitem" data-action="delete">Delete</button>
+    </div>
+    <div class="card-menu" id="group-menu" role="menu" aria-label="Link group actions" hidden>
+      <button type="button" role="menuitem" data-action="edit">Edit</button>
+      <button type="button" role="menuitem" data-action="delete">Delete</button>
     </div>
 
     <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
