@@ -24,6 +24,7 @@
   let menuBookmark = null;
   let editingBookmarkId = null;
   let currentResults = [];
+  let currentSearchAction = null;
 
   const normalizeUrl = (value) => {
     const trimmed = value.trim();
@@ -347,8 +348,24 @@
     return -1;
   }
 
+  function domainUrl(query) {
+    if (!query || /\s/.test(query)) return null;
+    const candidate = /^[a-z][a-z\d+.-]*:\/\//i.test(query) ? query : `https://${query}`;
+    try {
+      const url = new URL(candidate);
+      if (!['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password) return null;
+      const hostname = url.hostname.replace(/^\[|\]$/g, '');
+      if (!hostname.includes('.') && hostname !== 'localhost') return null;
+      if (!hostname.split('.').every((label) => /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(label))) return null;
+      return url.href;
+    } catch { return null; }
+  }
+
   function renderSearchResults() {
-    const query = searchInput.value.trim().toLowerCase();
+    const rawQuery = searchInput.value.trim();
+    const googleQuery = rawQuery.startsWith('?') ? rawQuery.slice(1).trim() : '';
+    const websiteQuery = rawQuery.startsWith('/') ? rawQuery.slice(1).trim() : '';
+    const query = rawQuery.toLowerCase();
     currentResults = bookmarks
       .map((bookmark) => ({ bookmark, priority: query ? searchPriority(bookmark, query) : 0 }))
       .filter(({ priority }) => priority >= 0)
@@ -357,10 +374,45 @@
       .map(({ bookmark }) => bookmark);
     selectedResult = Math.min(selectedResult, Math.max(currentResults.length - 1, 0));
     searchResults.replaceChildren();
+    currentSearchAction = null;
+
+    if (rawQuery.startsWith('?') && googleQuery) {
+      const action = document.createElement('button');
+      action.type = 'button';
+      action.className = 'search-action selected';
+      action.innerHTML = '<span class="search-action-icon" aria-hidden="true">G</span><span class="search-result-copy"><span class="search-result-title">Search Google for <strong></strong></span><span class="search-result-domain">Opens Google in this tab</span></span><span class="search-result-enter">↵</span>';
+      action.querySelector('strong').textContent = googleQuery;
+      currentSearchAction = (newTab) => openGoogleSearch(googleQuery, newTab);
+      action.addEventListener('click', (event) => openGoogleSearch(googleQuery, event.metaKey || event.ctrlKey));
+      searchResults.append(action);
+      return;
+    }
+
+    if (rawQuery.startsWith('/') && websiteQuery) {
+      const directUrl = domainUrl(websiteQuery);
+      if (directUrl) {
+        const action = document.createElement('button');
+        action.type = 'button';
+        action.className = 'search-action selected';
+        action.innerHTML = '<span class="search-action-icon" aria-hidden="true">↗</span><span class="search-result-copy"><span class="search-result-title">Open website</span><span class="search-result-domain"></span></span><span class="search-result-enter">↵</span>';
+        action.querySelector('.search-result-domain').textContent = directUrl;
+        currentSearchAction = (newTab) => openWebsite(directUrl, newTab);
+        action.addEventListener('click', (event) => openWebsite(directUrl, event.metaKey || event.ctrlKey));
+        searchResults.append(action);
+      } else {
+        const empty = document.createElement('div');
+        empty.className = 'no-results';
+        empty.textContent = `Couldn’t open “${websiteQuery}” as a website.`;
+        searchResults.append(empty);
+      }
+      currentResults = [];
+      return;
+    }
+
     if (!currentResults.length) {
       const empty = document.createElement('div');
       empty.className = 'no-results';
-      empty.textContent = query ? 'No bookmarks match that search.' : 'Add a bookmark to see it here.';
+      empty.textContent = rawQuery ? 'No bookmarks match that search.' : 'Add a bookmark to see it here.';
       searchResults.append(empty);
       return;
     }
@@ -391,17 +443,33 @@
     });
   }
 
+  function openSearchUrl(url, newTab = false) {
+    if (newTab) window.open(url, '_blank', 'noopener,noreferrer');
+    else {
+      closeSearch();
+      window.location.assign(url);
+    }
+  }
+
+  function openGoogleSearch(query, newTab = false) {
+    openSearchUrl(`https://www.google.com/search?q=${encodeURIComponent(query)}`, newTab);
+  }
+
+  function openWebsite(url, newTab = false) {
+    openSearchUrl(url, newTab);
+  }
+
   function updateSelectedResult() {
     searchResults.querySelectorAll('.search-result').forEach((element, index) => element.classList.toggle('selected', index === selectedResult));
   }
 
   async function openResult(bookmark, newTab) {
-    closeSearch();
     if (newTab) {
       window.open(bookmark.url, '_blank', 'noopener,noreferrer');
       recordClick(bookmark).catch((error) => toast(`Couldn’t update click count: ${error.message}`, 'error'));
       return;
     }
+    closeSearch();
     try { await recordClick(bookmark); }
     catch (error) { toast(`Couldn’t update click count: ${error.message}`, 'error'); }
     window.location.assign(bookmark.url);
@@ -434,6 +502,9 @@
       selectedResult = Math.max(selectedResult - 1, 0);
       updateSelectedResult();
       searchResults.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
+    } else if (event.key === 'Enter' && currentSearchAction) {
+      event.preventDefault();
+      currentSearchAction(event.metaKey || event.ctrlKey);
     } else if (event.key === 'Enter' && currentResults[selectedResult]) {
       event.preventDefault();
       openResult(currentResults[selectedResult], event.metaKey || event.ctrlKey);
@@ -454,6 +525,7 @@
   });
 
   window.addEventListener('DOMContentLoaded', async () => {
+    openSearch();
     try {
       bookmarks = await BookmarkStore.all();
       renderBookmarks();
@@ -461,5 +533,6 @@
       renderBookmarks();
       toast(`Couldn’t load local bookmarks: ${error.message}`, 'error');
     }
+    renderSearchResults();
   });
 })();

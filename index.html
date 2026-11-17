@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#282828">
-    <title>Bookmarks — local library</title>
+    <title>Bookmarks</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <link rel="stylesheet" href="styles.css">
     <script src="storage.js" defer></script>
@@ -14,7 +14,7 @@
     <header class="topbar">
       <a class="brand" href="#" aria-label="Bookmark library home">
         <img class="brand-mark" src="favicon.svg" alt="" aria-hidden="true">
-        <span>bookmarks</span>
+        <span>Bookmarks</span>
       </a>
       <div class="top-actions">
         <button class="search-trigger" id="open-search" type="button" aria-keyshortcuts="Meta+F Control+F">
@@ -86,6 +86,7 @@
           <input id="search-input" type="search" placeholder="Search your bookmarks…" autocomplete="off" aria-label="Search your bookmarks">
         </div>
         <div class="search-results" id="search-results"></div>
+        <p class="search-hint"><kbd>/</kbd> open a website <span>·</span> <kbd>?</kbd> search with google</p>
       </section>
     </div>
 
@@ -108,7 +109,7 @@
             <input id="edit-name" name="title" type="text" maxlength="160">
           </label>
           <label class="field">
-            <span>Tags <em>(optional, comma separated)</em></span>
+            <span>Tags <em>(optional)</em></span>
             <input id="edit-tags" name="tags" type="text">
           </label>
           <div class="dialog-actions">

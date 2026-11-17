@@ -118,6 +118,13 @@ h2 { margin: 0; font-size: 19px; letter-spacing: -.035em; }
 .search-result-title { display: block; overflow: hidden; color: var(--text); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .search-result-domain { display: block; color: var(--muted); font: 10px var(--mono); }
 .search-result-enter { color: var(--dim); font: 10px var(--mono); }
+.search-action { display: flex; width: 100%; align-items: center; gap: 12px; padding: 10px; border: 0; border-radius: 7px; background: transparent; text-align: left; cursor: pointer; }
+.search-action:hover, .search-action.selected { background: #504945; }
+.search-action-icon { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--yellow); font: 14px var(--mono); }
+.search-result-title strong { color: var(--yellow); font-weight: 600; }
+.search-hint { display: flex; align-items: center; gap: 7px; margin: 0; padding: 10px 18px; border-top: 1px solid var(--line); color: var(--dim); font: 9px var(--mono); }
+.search-hint kbd { color: var(--yellow); }
+.search-hint span { color: var(--line); }
 .no-results { padding: 25px 12px; color: var(--muted); font-size: 12px; text-align: center; }
 .toast-region { position: fixed; z-index: 20; right: 22px; bottom: 22px; display: flex; flex-direction: column; gap: 8px; }
 .toast { display: flex; max-width: min(380px, calc(100vw - 40px)); align-items: center; gap: 10px; padding: 12px 15px; border: 1px solid var(--line); border-radius: 8px; background: #3c3836; color: var(--text); box-shadow: 0 8px 30px rgba(0,0,0,.25); font-size: 12px; animation: toast-in .2s ease-out; }
