@@ -32,13 +32,11 @@
   let groups = [];
   let editingGroupId = null;
   let groupSelection = new Set();
-  let currentSearchItems = [];
+  let historyItems = [];
   let selectedResult = 0;
   let menuBookmark = null;
   let menuGroup = null;
   let editingBookmarkId = null;
-  let currentResults = [];
-  let currentSearchAction = null;
 
   const normalizeUrl = (value) => {
     const trimmed = value.trim();
@@ -552,126 +550,150 @@
     const rawQuery = searchInput.value.trim();
     const googleQuery = rawQuery.startsWith('?') ? rawQuery.slice(1).trim() : '';
     const websiteQuery = rawQuery.startsWith('/') ? rawQuery.slice(1).trim() : '';
+    const prefixedQuery = rawQuery.startsWith('?') ? googleQuery : rawQuery.startsWith('/') ? websiteQuery : rawQuery;
     const query = rawQuery.toLowerCase();
-    currentResults = bookmarks
+    const bookmarkResults = bookmarks
       .map((bookmark) => ({ bookmark, priority: query ? searchPriority(bookmark, query) : 0 }))
       .filter(({ priority }) => priority >= 0)
       .sort((a, b) => a.priority - b.priority || (Number(b.bookmark.clickCount) || 0) - (Number(a.bookmark.clickCount) || 0) || b.bookmark.createdAt - a.bookmark.createdAt)
       .slice(0, 30)
       .map(({ bookmark }) => bookmark);
-    selectedResult = Math.min(selectedResult, Math.max(currentResults.length - 1, 0));
+    const matchingHistory = historyItems
+      .filter((entry) => {
+        if (!rawQuery.startsWith('?') && !rawQuery.startsWith('/')) return false;
+        if (rawQuery.startsWith('?') && entry.kind !== 'search') return false;
+        if (rawQuery.startsWith('/') && entry.kind !== 'website') return false;
+        return !prefixedQuery || entry.value.toLowerCase().includes(prefixedQuery.toLowerCase());
+      })
+      .sort((a, b) => b.visitedAt - a.visitedAt)
+      .slice(0, 10);
+
     searchResults.replaceChildren();
-    currentSearchAction = null;
+    currentSearchItems = [];
 
     if (rawQuery.startsWith('?') && googleQuery) {
-      currentSearchItems = [];
-      const action = document.createElement('button');
-      action.type = 'button';
-      action.className = 'search-action selected';
-      action.innerHTML = '<span class="search-action-icon" aria-hidden="true">G</span><span class="search-result-copy"><span class="search-result-title">Search Google for <strong></strong></span><span class="search-result-domain">Opens Google in this tab</span></span><span class="search-result-enter">↵</span>';
-      action.querySelector('strong').textContent = googleQuery;
-      currentSearchAction = (newTab) => openGoogleSearch(googleQuery, newTab);
-      action.addEventListener('click', (event) => openGoogleSearch(googleQuery, event.metaKey || event.ctrlKey));
-      searchResults.append(action);
-      return;
-    }
-
-    const queryText = rawQuery.toLowerCase();
-    const matchingGroups = groups.filter((group) => {
-      const memberText = (group.bookmarkIds || [])
-        .map((id) => bookmarks.find((bookmark) => bookmark.id === id))
-        .filter(Boolean)
-        .map((bookmark) => `${bookmark.title} ${getDomain(bookmark.url)} ${bookmark.tags.join(' ')}`)
-        .join(' ');
-      return `${group.name} ${memberText}`.toLowerCase().includes(queryText);
-    });
-    currentSearchItems = [
-      ...currentResults.map((bookmark) => ({ type: 'bookmark', item: bookmark })),
-      ...matchingGroups.map((group) => ({ type: 'group', item: group }))
-    ];
-    selectedResult = Math.min(selectedResult, Math.max(currentSearchItems.length - 1, 0));
-
-    if (rawQuery.startsWith('/') && websiteQuery) {
-      currentSearchItems = [];
+      currentSearchItems.push({ type: 'action', item: { kind: 'search', value: googleQuery } });
+      currentSearchItems.push(...matchingHistory.map((item) => ({ type: 'history', item })));
+    } else if (rawQuery.startsWith('/') && websiteQuery) {
       const directUrl = domainUrl(websiteQuery);
-      if (directUrl) {
-        const action = document.createElement('button');
-        action.type = 'button';
-        action.className = 'search-action selected';
-        action.innerHTML = '<span class="search-action-icon" aria-hidden="true">↗</span><span class="search-result-copy"><span class="search-result-title">Open website</span><span class="search-result-domain"></span></span><span class="search-result-enter">↵</span>';
-        action.querySelector('.search-result-domain').textContent = directUrl;
-        currentSearchAction = (newTab) => openWebsite(directUrl, newTab);
-        action.addEventListener('click', (event) => openWebsite(directUrl, event.metaKey || event.ctrlKey));
-        searchResults.append(action);
-      } else {
+      if (directUrl) currentSearchItems.push({ type: 'action', item: { kind: 'website', value: directUrl } });
+      currentSearchItems.push(...matchingHistory.map((item) => ({ type: 'history', item })));
+      if (!directUrl && !currentSearchItems.length) {
         const empty = document.createElement('div');
         empty.className = 'no-results';
         empty.textContent = `Couldn’t open “${websiteQuery}” as a website.`;
         searchResults.append(empty);
+        return;
       }
-      currentResults = [];
-      return;
+    } else {
+      const queryText = rawQuery.toLowerCase();
+      const matchingGroups = groups.filter((group) => {
+        const memberText = (group.bookmarkIds || [])
+          .map((id) => bookmarks.find((bookmark) => bookmark.id === id))
+          .filter(Boolean)
+          .map((bookmark) => `${bookmark.title} ${getDomain(bookmark.url)} ${bookmark.tags.join(' ')}`)
+          .join(' ');
+        return `${group.name} ${memberText}`.toLowerCase().includes(queryText);
+      });
+      const bookmarkItems = bookmarkResults.map((bookmark) => ({ type: 'bookmark', item: bookmark }));
+      const groupItems = matchingGroups.map((group) => ({ type: 'group', item: group }));
+      const historyResults = matchingHistory.map((item) => ({ type: 'history', item }));
+      currentSearchItems = rawQuery
+        ? [...bookmarkItems, ...groupItems, ...historyResults]
+        : [...historyResults, ...bookmarkItems, ...groupItems];
     }
 
+    selectedResult = Math.min(selectedResult, Math.max(currentSearchItems.length - 1, 0));
     if (!currentSearchItems.length) {
       const empty = document.createElement('div');
       empty.className = 'no-results';
-      empty.textContent = rawQuery ? 'No bookmarks or groups match that search.' : 'Add a bookmark or group to see it here.';
+      empty.textContent = rawQuery ? 'No bookmarks, groups, or history match that search.' : 'Add a bookmark or group, or use / or ? to build your history.';
       searchResults.append(empty);
       return;
     }
+
     currentSearchItems.forEach(({ type, item }, index) => {
       const result = document.createElement('button');
       result.type = 'button';
-      result.className = `search-result${type === 'group' ? ' search-group-result' : ''}${index === selectedResult ? ' selected' : ''}`;
+      result.className = `${type === 'action' ? 'search-action' : 'search-result'}${type === 'group' ? ' search-group-result' : ''}${type === 'history' ? ' search-history-result' : ''}${index === selectedResult ? ' selected' : ''}`;
       const icon = document.createElement('span');
-      icon.className = type === 'group' ? 'search-group-icon' : 'search-result-icon';
+      icon.className = type === 'group' ? 'search-group-icon' : type === 'action' ? 'search-action-icon' : 'search-result-icon';
       icon.setAttribute('aria-hidden', 'true');
-      icon.textContent = (type === 'group' ? item.name : item.title).trim()[0]?.toUpperCase() || '↗';
       const copy = document.createElement('span');
       copy.className = 'search-result-copy';
       const title = document.createElement('span');
       title.className = 'search-result-title';
-      title.textContent = item.title || item.name;
       const domain = document.createElement('span');
       domain.className = 'search-result-domain';
-      if (type === 'group') {
-        const linkCount = (item.bookmarkIds || []).filter((id) => bookmarks.some((bookmark) => bookmark.id === id)).length;
-        domain.textContent = `Link group · ${linkCount} link${linkCount === 1 ? '' : 's'} · opens all in new tabs`;
-      } else {
-        domain.textContent = `${getDomain(item.url)}${item.tags.length ? ` · ${item.tags.join(', ')}` : ''}`;
-      }
-      copy.append(title, domain);
-      result.append(icon, copy);
       const enter = document.createElement('span');
       enter.className = 'search-result-enter';
-      enter.textContent = type === 'group' ? '↗' : '↵';
-      result.append(enter);
+
+      if (type === 'action') {
+        const isSearch = item.kind === 'search';
+        icon.textContent = isSearch ? 'G' : '↗';
+        title.textContent = isSearch ? 'Search Google for ' : 'Open website';
+        if (isSearch) {
+          const strong = document.createElement('strong');
+          strong.textContent = item.value;
+          title.append(strong);
+        }
+        domain.textContent = isSearch ? 'Opens Google in this tab' : item.value;
+        enter.textContent = '↵';
+      } else if (type === 'history') {
+        icon.textContent = item.kind === 'search' ? 'G' : '↗';
+        title.textContent = item.value;
+        domain.textContent = item.kind === 'search' ? 'Recent Google search' : `Recently opened · ${getDomain(item.value)}`;
+        enter.textContent = '↵';
+      } else {
+        icon.textContent = (type === 'group' ? item.name : item.title).trim()[0]?.toUpperCase() || '↗';
+        title.textContent = item.title || item.name;
+        if (type === 'group') {
+          const linkCount = (item.bookmarkIds || []).filter((id) => bookmarks.some((bookmark) => bookmark.id === id)).length;
+          domain.textContent = `Link group · ${linkCount} link${linkCount === 1 ? '' : 's'} · opens all in new tabs`;
+        } else {
+          domain.textContent = `${getDomain(item.url)}${item.tags.length ? ` · ${item.tags.join(', ')}` : ''}`;
+        }
+        enter.textContent = type === 'group' ? '↗' : '↵';
+      }
+
+      copy.append(title, domain);
+      result.append(icon, copy, enter);
       result.addEventListener('mouseenter', () => {
         selectedResult = index;
         updateSelectedResult();
       });
-      result.addEventListener('click', (event) => {
-        if (type === 'group') openGroupLinks(item);
-        else openResult(item, event.metaKey || event.ctrlKey);
-      });
-      result.addEventListener('contextmenu', (event) => {
-        event.preventDefault();
-        closeCardMenu();
-        closeGroupMenu();
-        if (type === 'group') {
-          menuGroup = item;
-          positionMenu(groupMenu, event);
-          groupMenu.querySelector('[data-action="edit"]').focus();
-        } else {
-          menuBookmark = item;
-          positionMenu(cardMenu, event);
-          cardMenu.querySelector('[data-action="edit"]').focus();
-        }
-      });
+      result.addEventListener('click', (event) => activateSearchItem(type, item, event.metaKey || event.ctrlKey));
+      if (type === 'bookmark' || type === 'group') {
+        result.addEventListener('contextmenu', (event) => {
+          event.preventDefault();
+          closeCardMenu();
+          closeGroupMenu();
+          if (type === 'group') {
+            menuGroup = item;
+            positionMenu(groupMenu, event);
+            groupMenu.querySelector('[data-action="edit"]').focus();
+          } else {
+            menuBookmark = item;
+            positionMenu(cardMenu, event);
+            cardMenu.querySelector('[data-action="edit"]').focus();
+          }
+        });
+      }
       searchResults.append(result);
     });
   }
+
+  function activateSearchItem(type, item, newTab = false) {
+    if (type === 'action') {
+      if (item.kind === 'search') openGoogleSearch(item.value, newTab);
+      else openWebsite(item.value, newTab);
+    } else if (type === 'history') {
+      if (item.kind === 'search') openGoogleSearch(item.value, newTab);
+      else openWebsite(item.value, newTab);
+    } else if (type === 'group') openGroupLinks(item);
+    else openResult(item, newTab);
+  }
+
 
   function openGroupLinks(group, closeCurrentTab = false) {
     const items = (group.bookmarkIds || []).map((id) => bookmarks.find((bookmark) => bookmark.id === id)).filter(Boolean);
@@ -698,20 +720,35 @@
     }
   }
 
-  function openSearchUrl(url, newTab = false) {
-    if (newTab) window.open(url, '_blank', 'noopener,noreferrer');
-    else {
+  async function recordHistory(kind, value) {
+    const normalizedValue = kind === 'search' ? value.trim() : value;
+    const id = `${kind}:${normalizedValue.toLowerCase()}`;
+    const entry = { id, kind, value: normalizedValue, visitedAt: Date.now() };
+    await BookmarkStore.putHistory(entry);
+    historyItems = [entry, ...historyItems.filter((item) => item.id !== id)]
+      .sort((a, b) => b.visitedAt - a.visitedAt)
+      .slice(0, 30);
+    renderSearchResults();
+  }
+
+  async function openSearchUrl(url, newTab = false, historyKind, historyValue) {
+    if (newTab) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      recordHistory(historyKind, historyValue).catch((error) => toast(`Couldn’t save search history: ${error.message}`, 'error'));
+    } else {
       closeSearch();
+      try { await recordHistory(historyKind, historyValue); }
+      catch (error) { toast(`Couldn’t save search history: ${error.message}`, 'error'); }
       window.location.assign(url);
     }
   }
 
   function openGoogleSearch(query, newTab = false) {
-    openSearchUrl(`https://www.google.com/search?q=${encodeURIComponent(query)}`, newTab);
+    openSearchUrl(`https://www.google.com/search?q=${encodeURIComponent(query)}`, newTab, 'search', query);
   }
 
   function openWebsite(url, newTab = false) {
-    openSearchUrl(url, newTab);
+    openSearchUrl(url, newTab, 'website', url);
   }
 
   function updateSelectedResult() {
@@ -757,16 +794,13 @@
       selectedResult = Math.max(selectedResult - 1, 0);
       updateSelectedResult();
       searchResults.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
-    } else if (event.key === 'Enter' && currentSearchAction) {
-      event.preventDefault();
-      currentSearchAction(event.metaKey || event.ctrlKey);
     } else if (event.key === 'Enter' && currentSearchItems[selectedResult]) {
       event.preventDefault();
       const selected = currentSearchItems[selectedResult];
-      if (selected.type === 'group') openGroupLinks(selected.item);
-      else openResult(selected.item, event.metaKey || event.ctrlKey);
+      activateSearchItem(selected.type, selected.item, event.metaKey || event.ctrlKey);
     } else if (event.key === 'Escape') closeSearch();
   });
+
   searchBackdrop.addEventListener('click', (event) => { if (event.target === searchBackdrop) closeSearch(); });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
@@ -793,6 +827,8 @@
       renderGroups();
       toast(`Couldn’t load local bookmarks: ${error.message}`, 'error');
     }
+    try { historyItems = await BookmarkStore.allHistory(); }
+    catch (error) { toast(`Couldn’t load search history: ${error.message}`, 'error'); }
     renderSearchResults();
   });
 })();

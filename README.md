@@ -8,6 +8,7 @@ A small, self-hosted bookmark library for saving and organizing links in your br
 - Edit bookmarks, delete them with a short-lived undo action, and track how often they are opened.
 - Browse the nine most-opened bookmarks; use search to find any saved bookmark by title, tag, or domain.
 - Create named link groups and open a group’s links together in separate tabs.
+- Search history keeps the 30 most recent Google queries and websites opened with the `/` and `?` shortcuts in the search results.
 - Import and export bookmarks as CSV.
 - Use the search dialog with the keyboard: press **⌘F** on macOS or **Ctrl+F** elsewhere to open it; use arrow keys and Enter to navigate. Prefix a query with `/` to open a website directly, or `?` to search Google.
 - Responsive layout, accessible labels and dialog semantics, and visible keyboard focus styles.
@@ -20,7 +21,7 @@ The app uses browser features including IndexedDB and `crypto.randomUUID()`. Bro
 
 ## Data and privacy
 
-Bookmarks and groups are stored in the browser’s IndexedDB database (`bookmark-library`), in separate `bookmarks` and `groups` object stores. There is no account, remote database, or built-in sync. Data is local to the browser profile and origin, so clearing browser site data or changing profiles/origins may make it unavailable. Export CSV periodically if you want a portable backup.
+Bookmarks, groups, and the 30 most recent website and Google-search history entries are stored locally in the browser’s IndexedDB database (`bookmark-library`), in separate `bookmarks`, `groups`, and `history` object stores. There is no account, remote database, or built-in sync. Data is local to the browser profile and origin, so clearing browser site data or changing profiles/origins may make it unavailable. Export CSV periodically if you want a portable bookmark backup.
 
 The app does make external requests for the DM Sans and DM Mono fonts from Google Fonts. When you choose to search Google, the entered query is sent to Google. Opening a saved link navigates to that destination, which can receive the usual request information from your browser.
 

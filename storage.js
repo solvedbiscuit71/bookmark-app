@@ -2,6 +2,8 @@
   const DB_NAME = 'bookmark-library';
   const STORE_NAME = 'bookmarks';
   const GROUP_STORE_NAME = 'groups';
+  const HISTORY_STORE_NAME = 'history';
+
 
   function openDatabase() {
     return new Promise((resolve, reject) => {
@@ -9,12 +11,14 @@
         reject(new Error('Local browser storage is unavailable.'));
         return;
       }
-      const request = indexedDB.open(DB_NAME, 2);
+      const request = indexedDB.open(DB_NAME, 3);
       request.onupgradeneeded = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME, { keyPath: 'id' });
         if (!db.objectStoreNames.contains(GROUP_STORE_NAME)) db.createObjectStore(GROUP_STORE_NAME, { keyPath: 'id' });
+        if (!db.objectStoreNames.contains(HISTORY_STORE_NAME)) db.createObjectStore(HISTORY_STORE_NAME, { keyPath: 'id' });
       };
+
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error || new Error('Could not open local storage.'));
     });
@@ -55,6 +59,36 @@
     db.close();
     return groups;
   }
+  async function allHistory() {
+    const db = await openDatabase();
+    const history = await new Promise((resolve, reject) => {
+      const request = db.transaction(HISTORY_STORE_NAME, 'readonly').objectStore(HISTORY_STORE_NAME).getAll();
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => reject(request.error || new Error('Could not read search history.'));
+    });
+    db.close();
+    return history;
+  }
+
+  async function putHistory(item) {
+    const db = await openDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(HISTORY_STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(HISTORY_STORE_NAME);
+      store.put(item);
+      const request = store.getAll();
+      request.onsuccess = () => {
+        request.result
+          .sort((a, b) => b.visitedAt - a.visitedAt)
+          .slice(30)
+          .forEach((entry) => store.delete(entry.id));
+      };
+      transaction.oncomplete = () => { db.close(); resolve(); };
+      transaction.onerror = () => { db.close(); reject(transaction.error || new Error('Could not save search history.')); };
+      transaction.onabort = () => { db.close(); reject(transaction.error || new Error('Search history update was cancelled.')); };
+    });
+  }
+
 
   async function putMany(items) {
     const db = await openDatabase();
@@ -83,10 +117,12 @@
   window.BookmarkStore = {
     all,
     allGroups,
+    allHistory,
     put: (item) => withStore('readwrite', (store) => store.put(item)),
     putGroup: (group) => withGroupStore('readwrite', (store) => store.put(group)),
     removeGroup: (id) => withGroupStore('readwrite', (store) => store.delete(id)),
     putMany,
+    putHistory,
     remove: (id) => withStore('readwrite', (store) => store.delete(id))
   };
 })();
